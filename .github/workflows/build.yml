@@ -1,0 +1,31 @@
+name: Build x86-64 Custom OS
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm gcc binutils
+
+      - name: Assemble and link
+        run: |
+          mkdir -p build
+          nasm -f bin boot/boot.asm -o build/boot.bin
+          gcc -m64 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -nostdlib -c kernel/kernel.c -o build/kernel.o
+          ld -m elf_x86_64 -T linker.ld --oformat binary build/kernel.o -o build/kernel.bin
+          cat build/boot.bin build/kernel.bin > build/os.img
+          truncate -s 1474560 build/os.img
+
+      - name: Upload disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-image
+          path: build/os.img
