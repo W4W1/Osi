@@ -3,18 +3,24 @@
 
 start:
     cli
+    cld
     xor ax, ax
     mov ds, ax
     mov es, ax
     mov ss, ax
     mov sp, 0x7C00
     mov [boot_drive], dl
-    sti
+
+    mov ax, 0xB800
+    mov gs, ax
+    mov word [gs:160], 0x0E31
 
     in al, 0x92
     or al, 2
     out 0x92, al
 
+    xor ax, ax
+    mov es, ax
     mov bx, 0x7E00
     mov ah, 0x02
     mov al, 3
@@ -42,6 +48,9 @@ start:
     jmp 0x0000:stage2
 
 disk_error:
+    mov ax, 0xB800
+    mov gs, ax
+    mov word [gs:162], 0x0C45
     cli
     hlt
     jmp disk_error
@@ -53,6 +62,11 @@ dw 0xAA55
 
 stage2:
     cli
+    cld
+    mov ax, 0xB800
+    mov gs, ax
+    mov word [gs:162], 0x0E32
+
     lgdt [gdt32_desc]
     mov eax, cr0
     or eax, 1
@@ -72,6 +86,7 @@ gdt32_desc:
 
 [BITS 32]
 pm32_entry:
+    cld
     mov ax, 0x10
     mov ds, ax
     mov es, ax
@@ -79,6 +94,8 @@ pm32_entry:
     mov gs, ax
     mov ss, ax
     mov esp, 0x90000
+
+    mov word [0xB80A4], 0x0E33
 
     mov edi, 0x1000
     mov cr3, edi
@@ -138,6 +155,8 @@ lm64_entry:
     mov gs, ax
     mov ss, ax
     mov rsp, 0x90000
+
+    mov word [0xB80A6], 0x0E34
 
     mov rax, 0x10000
     jmp rax
