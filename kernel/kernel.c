@@ -21,13 +21,35 @@ static uint32_t pci_read32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offs
 }
 
 static uint32_t find_vbe_lfb(void) {
+    uint32_t fallback = 0;
     for (uint8_t slot = 0; slot < 32; slot++) {
-        uint32_t id = pci_read32(0, slot, 0, 0x00);
-        if (id == 0x11111234U) {
-            return pci_read32(0, slot, 0, 0x10) & 0xFFFFFFF0U;
+        for (uint8_t func = 0; func < 8; func++) {
+            uint32_t id = pci_read32(0, slot, func, 0x00);
+            if (id == 0xFFFFFFFFU) {
+                if (func == 0) {
+                    break;
+                }
+                continue;
+            }
+            if (id == 0x11111234U) {
+                uint32_t bar0 = pci_read32(0, slot, func, 0x10);
+                if ((bar0 & 1U) == 0 && (bar0 & 0xFFFFFFF0U) != 0) {
+                    return bar0 & 0xFFFFFFF0U;
+                }
+            }
+            uint32_t class_reg = pci_read32(0, slot, func, 0x08);
+            if ((class_reg >> 24) == 0x03U && fallback == 0) {
+                for (uint8_t bar = 0x10; bar <= 0x24; bar += 4) {
+                    uint32_t val = pci_read32(0, slot, func, bar);
+                    if ((val & 1U) == 0 && (val & 0xFFFFFFF0U) >= 0x80000000U) {
+                        fallback = val & 0xFFFFFFF0U;
+                        break;
+                    }
+                }
+            }
         }
     }
-    return 0xFD000000U;
+    return fallback != 0 ? fallback : 0xFD000000U;
 }
 
 static void vbe_write(uint16_t reg, uint16_t val) {
@@ -40,7 +62,21 @@ static void vbe_set_mode(uint16_t width, uint16_t height, uint16_t bpp) {
     vbe_write(1, width);
     vbe_write(2, height);
     vbe_write(3, bpp);
+    vbe_write(5, 0x00);
+    vbe_write(6, width);
+    vbe_write(8, 0x00);
+    vbe_write(9, 0x00);
     vbe_write(4, 0x41);
+}
+
+static void fill_screen(volatile uint32_t *fb, uint32_t count, uint32_t color) {
+    __asm__ volatile (
+        "cld\n\t"
+        "rep stosl"
+        : "+D"(fb), "+c"(count)
+        : "a"(color)
+        : "memory"
+    );
 }
 
 static const uint8_t font8x8_upper[26][8] = {
@@ -106,10 +142,7 @@ void kernel_main(void) {
     uint32_t lfb_addr = find_vbe_lfb();
     vbe_set_mode(1920, 1080, 32);
     volatile uint32_t *fb = (volatile uint32_t *)(uint64_t)lfb_addr;
-    uint32_t total = 1920U * 1080U;
-    for (uint32_t i = 0; i < total; i++) {
-        fb[i] = 0x0010141CU;
-    }
+    fill_screen(fb, 1920U * 1080U, 0x0010141CU);
     draw_string(fb, 1920, 64, 64, "OSI ONLINE", 3, 0x004ADE80U);
     for (;;) {
         __asm__ volatile ("hlt");
