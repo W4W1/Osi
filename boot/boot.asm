@@ -29,7 +29,7 @@ start:
     mov es, ax
     xor bx, bx
     mov ah, 0x02
-    mov al, 32
+    mov al, 14
     mov ch, 0
     mov cl, 5
     mov dh, 0
