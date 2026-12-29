@@ -11,10 +11,6 @@ start:
     mov sp, 0x7C00
     mov [boot_drive], dl
 
-    mov ax, 0xB800
-    mov gs, ax
-    mov word [gs:160], 0x0E31
-
     in al, 0x92
     or al, 2
     out 0x92, al
@@ -50,7 +46,7 @@ start:
 disk_error:
     mov ax, 0xB800
     mov gs, ax
-    mov word [gs:162], 0x0C45
+    mov word [gs:160], 0x0C45
     cli
     hlt
     jmp disk_error
@@ -63,10 +59,6 @@ dw 0xAA55
 stage2:
     cli
     cld
-    mov ax, 0xB800
-    mov gs, ax
-    mov word [gs:162], 0x0E32
-
     lgdt [gdt32_desc]
     mov eax, cr0
     or eax, 1
@@ -95,29 +87,28 @@ pm32_entry:
     mov ss, ax
     mov esp, 0x90000
 
-    mov word [0xB80A4], 0x0E33
-
     mov edi, 0x1000
     mov cr3, edi
     xor eax, eax
-    mov ecx, 4096
+    mov ecx, 6144
     rep stosd
-    mov edi, cr3
 
-    mov dword [edi], 0x2003
-    add edi, 0x1000
-    mov dword [edi], 0x3003
-    add edi, 0x1000
-    mov dword [edi], 0x4003
-    add edi, 0x1000
+    mov dword [0x1000], 0x2003
 
-    mov ebx, 0x00000003
-    mov ecx, 512
-.map_pt:
-    mov dword [edi], ebx
-    add ebx, 0x1000
+    mov dword [0x2000], 0x3003
+    mov dword [0x2008], 0x4003
+    mov dword [0x2010], 0x5003
+    mov dword [0x2018], 0x6003
+
+    mov edi, 0x3000
+    mov eax, 0x00000083
+    mov ecx, 2048
+.map_4g:
+    mov dword [edi], eax
+    mov dword [edi + 4], 0
+    add eax, 0x00200000
     add edi, 8
-    loop .map_pt
+    loop .map_4g
 
     mov eax, cr4
     or eax, 1 << 5
@@ -155,8 +146,6 @@ lm64_entry:
     mov gs, ax
     mov ss, ax
     mov rsp, 0x90000
-
-    mov word [0xB80A6], 0x0E34
 
     mov rax, 0x10000
     jmp rax
