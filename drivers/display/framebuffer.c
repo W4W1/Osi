@@ -89,6 +89,22 @@ void fb_clear(uint32_t color) {
     );
 }
 
+void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) {
+    for (uint32_t row = 0; row < h; row++) {
+        uint32_t py = y + row;
+        if (py >= g_height) {
+            break;
+        }
+        for (uint32_t col = 0; col < w; col++) {
+            uint32_t px = x + col;
+            if (px >= g_width) {
+                break;
+            }
+            g_fb[py * g_width + px] = color;
+        }
+    }
+}
+
 static const uint8_t font8x8_upper[26][8] = {
     {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00},
     {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00},
@@ -131,16 +147,55 @@ static const uint8_t font8x8_digit[10][8] = {
     {0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00}
 };
 
-void fb_draw_char(uint32_t x, uint32_t y, char c, uint32_t scale, uint32_t fg) {
-    const uint8_t *glyph = 0;
+static const uint8_t glyph_at[8]    = {0x3C,0x66,0x6E,0x6A,0x6E,0x60,0x3C,0x00};
+static const uint8_t glyph_tilde[8] = {0x00,0x32,0x4C,0x00,0x00,0x00,0x00,0x00};
+static const uint8_t glyph_hash[8]  = {0x24,0x24,0x7E,0x24,0x7E,0x24,0x24,0x00};
+static const uint8_t glyph_dot[8]   = {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00};
+static const uint8_t glyph_dash[8]  = {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00};
+static const uint8_t glyph_slash[8] = {0x02,0x04,0x08,0x10,0x20,0x40,0x00,0x00};
+static const uint8_t glyph_colon[8] = {0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00};
+static const uint8_t glyph_under[8] = {0x00,0x00,0x00,0x00,0x00,0x00,0x7E,0x00};
+
+static const uint8_t *lookup_glyph(char c) {
     if (c >= 'a' && c <= 'z') {
         c = (char)(c - 32);
     }
     if (c >= 'A' && c <= 'Z') {
-        glyph = font8x8_upper[c - 'A'];
-    } else if (c >= '0' && c <= '9') {
-        glyph = font8x8_digit[c - '0'];
-    } else {
+        return font8x8_upper[c - 'A'];
+    }
+    if (c >= '0' && c <= '9') {
+        return font8x8_digit[c - '0'];
+    }
+    if (c == '@') {
+        return glyph_at;
+    }
+    if (c == '~') {
+        return glyph_tilde;
+    }
+    if (c == '#') {
+        return glyph_hash;
+    }
+    if (c == '.') {
+        return glyph_dot;
+    }
+    if (c == '-') {
+        return glyph_dash;
+    }
+    if (c == '/') {
+        return glyph_slash;
+    }
+    if (c == ':') {
+        return glyph_colon;
+    }
+    if (c == '_') {
+        return glyph_under;
+    }
+    return 0;
+}
+
+void fb_draw_char(uint32_t x, uint32_t y, char c, uint32_t scale, uint32_t fg) {
+    const uint8_t *glyph = lookup_glyph(c);
+    if (glyph == 0) {
         return;
     }
     for (uint32_t row = 0; row < 8; row++) {
@@ -148,7 +203,11 @@ void fb_draw_char(uint32_t x, uint32_t y, char c, uint32_t scale, uint32_t fg) {
             if ((glyph[row] & (0x80U >> col)) != 0) {
                 for (uint32_t sy = 0; sy < scale; sy++) {
                     for (uint32_t sx = 0; sx < scale; sx++) {
-                        g_fb[(y + row * scale + sy) * g_width + (x + col * scale + sx)] = fg;
+                        uint32_t px = x + col * scale + sx;
+                        uint32_t py = y + row * scale + sy;
+                        if (px < g_width && py < g_height) {
+                            g_fb[py * g_width + px] = fg;
+                        }
                     }
                 }
             }
