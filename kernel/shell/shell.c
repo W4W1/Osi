@@ -22,6 +22,10 @@ static uint32_t g_col = 0;
 static uint32_t g_row = 0;
 static uint8_t g_shift = 0;
 
+static inline void outb(uint16_t port, uint8_t value) {
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
 static inline uint8_t inb(uint16_t port) {
     uint8_t value;
     __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
@@ -44,6 +48,38 @@ static const char sc_shift[128] = {
     '*', 0, ' '
 };
 
+static void ps2_wait_write(void) {
+    for (uint32_t i = 0; i < 100000U; i++) {
+        if ((inb(0x64) & 0x02U) == 0) {
+            return;
+        }
+        __asm__ volatile ("pause");
+    }
+}
+
+static void ps2_init_kbd(void) {
+    while ((inb(0x64) & 0x01U) != 0) {
+        (void)inb(0x60);
+    }
+    ps2_wait_write();
+    outb(0x64, 0xAE);
+    ps2_wait_write();
+    outb(0x60, 0xF4);
+    for (uint32_t i = 0; i < 100000U; i++) {
+        if ((inb(0x64) & 0x01U) != 0) {
+            (void)inb(0x60);
+            break;
+        }
+        __asm__ volatile ("pause");
+    }
+}
+
+static void draw_cursor(uint8_t visible) {
+    uint32_t px = MARGIN_X + g_col * CHAR_W;
+    uint32_t py = MARGIN_Y + g_row * LINE_H;
+    fb_fill_rect(px, py, CHAR_W - 2U, LINE_H - 4U, visible ? FG_PROMPT : BG_COLOR);
+}
+
 static void con_clear(void) {
     fb_clear(BG_COLOR);
     g_col = 0;
@@ -51,6 +87,7 @@ static void con_clear(void) {
 }
 
 static void con_newline(void) {
+    draw_cursor(0);
     g_col = 0;
     g_row++;
     if (g_row >= MAX_ROWS) {
@@ -103,10 +140,12 @@ static void con_backspace(uint32_t min_col) {
     if (g_col <= min_col) {
         return;
     }
+    draw_cursor(0);
     g_col--;
     uint32_t px = MARGIN_X + g_col * CHAR_W;
     uint32_t py = MARGIN_Y + g_row * LINE_H;
     fb_fill_rect(px, py, CHAR_W, LINE_H, BG_COLOR);
+    draw_cursor(1);
 }
 
 static int str_eq(const char *a, const char *b) {
@@ -132,9 +171,17 @@ static int starts_with(const char *s, const char *prefix) {
 }
 
 static char read_key(void) {
+    draw_cursor(1);
     for (;;) {
-        if ((inb(0x64) & 1U) != 0) {
+        uint8_t status = inb(0x64);
+        if ((status & 0x01U) != 0) {
             uint8_t sc = inb(0x60);
+            if ((status & 0x20U) != 0) {
+                continue;
+            }
+            if (sc == 0xE0 || sc == 0xFA || sc == 0xFE) {
+                continue;
+            }
             if (sc == 0x2A || sc == 0x36) {
                 g_shift = 1;
                 continue;
@@ -146,6 +193,7 @@ static char read_key(void) {
             if (sc < 128) {
                 char c = g_shift ? sc_shift[sc] : sc_normal[sc];
                 if (c != 0) {
+                    draw_cursor(0);
                     return c;
                 }
             }
@@ -217,6 +265,7 @@ static void exec_cmd(const char *cmd) {
 
 void shell_run(void) {
     char cmd[CMD_MAX];
+    ps2_init_kbd();
     con_clear();
     con_print("Osi x86-64 RAMFS ready\n", FG_PROMPT);
     for (;;) {
