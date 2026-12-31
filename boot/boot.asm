@@ -39,6 +39,18 @@ start:
     int 0x13
     jc disk_error
 
+    mov ax, 0x11C0
+    mov es, ax
+    xor bx, bx
+    mov ah, 0x02
+    mov al, 10
+    mov ch, 0
+    mov cl, 1
+    mov dh, 1
+    mov dl, [boot_drive]
+    int 0x13
+    jc disk_error
+
     xor ax, ax
     mov es, ax
     jmp 0x0000:stage2
