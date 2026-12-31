@@ -49,7 +49,7 @@ static const char sc_shift[128] = {
 };
 
 static void ps2_wait_write(void) {
-    for (uint32_t i = 0; i < 100000U; i++) {
+    for (uint32_t i = 0; i < 4096U; i++) {
         if ((inb(0x64) & 0x02U) == 0) {
             return;
         }
@@ -58,15 +58,23 @@ static void ps2_wait_write(void) {
 }
 
 static void ps2_init_kbd(void) {
-    while ((inb(0x64) & 0x01U) != 0) {
+    for (uint32_t i = 0; i < 64U; i++) {
+        uint8_t st = inb(0x64);
+        if (st == 0xFFU || (st & 0x01U) == 0) {
+            break;
+        }
         (void)inb(0x60);
     }
     ps2_wait_write();
     outb(0x64, 0xAE);
     ps2_wait_write();
     outb(0x60, 0xF4);
-    for (uint32_t i = 0; i < 100000U; i++) {
-        if ((inb(0x64) & 0x01U) != 0) {
+    for (uint32_t i = 0; i < 4096U; i++) {
+        uint8_t st = inb(0x64);
+        if (st == 0xFFU) {
+            break;
+        }
+        if ((st & 0x01U) != 0) {
             (void)inb(0x60);
             break;
         }
@@ -174,7 +182,7 @@ static char read_key(void) {
     draw_cursor(1);
     for (;;) {
         uint8_t status = inb(0x64);
-        if ((status & 0x01U) != 0) {
+        if (status != 0xFFU && (status & 0x01U) != 0) {
             uint8_t sc = inb(0x60);
             if ((status & 0x20U) != 0) {
                 continue;
@@ -265,9 +273,9 @@ static void exec_cmd(const char *cmd) {
 
 void shell_run(void) {
     char cmd[CMD_MAX];
-    ps2_init_kbd();
     con_clear();
     con_print("Osi x86-64 RAMFS ready\n", FG_PROMPT);
+    ps2_init_kbd();
     for (;;) {
         con_print("setup@Osi~# ", FG_PROMPT);
         uint32_t prompt_col = g_col;
